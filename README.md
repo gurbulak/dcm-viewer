@@ -1,7 +1,10 @@
 # DCM Viewer
 
-A local, fully client-side DICOM (.dcm) viewer. Files never leave your machine —
+A fully client-side DICOM (.dcm) viewer. Files never leave your machine —
 parsing and rendering happen entirely in the browser.
+
+**Live:** https://dcm-viewer-production.up.railway.app
+**Repo:** https://github.com/gurbulak/dcm-viewer
 
 ## Run it
 
@@ -62,9 +65,19 @@ Multi-frame files are supported.
 ```bash
 npm test           # decode-path tests against generated fixtures
 npm run build      # production build into dist/
+npm start          # serve dist/ (what Railway runs in production)
 ```
 
 Port **8301** is assigned to this project in `~/Documents/Projects/PORT_REGISTRY.md`.
+
+## Deployment
+
+Hosted on Railway (project `dcm-viewer`, Nixpacks; see `railway.json`).
+To redeploy after changes:
+
+```bash
+railway up
+```
 
 > ⚠️ For viewing and development convenience only — not a medical device and
 > not for diagnostic use.
