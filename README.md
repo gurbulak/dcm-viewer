@@ -49,7 +49,11 @@ Then drop the `samples/` folder (or any DICOM files/folders) onto the window.
 | RLE Lossless | ✅ (own decoder) |
 | JPEG Baseline (8-bit) | ✅ (browser JPEG decoder) |
 | JPEG Lossless / JPEG Lossless SV1 | ✅ (`jpeg-lossless-decoder-js`) |
-| JPEG-LS / JPEG 2000 | ❌ shown with a clear message |
+| JPEG-LS (lossless & near-lossless) | ✅ (CharLS WASM, lazy-loaded) |
+| JPEG 2000 (lossless & lossy) | ✅ (OpenJPEG WASM, lazy-loaded) |
+
+The WASM codecs (~130–250 KB each) are fetched only when a file actually
+needs them.
 
 Grayscale 8/16-bit (signed/unsigned, Bits Stored masking, MONOCHROME1/2),
 RGB, YBR_FULL and PALETTE COLOR photometric interpretations are handled.

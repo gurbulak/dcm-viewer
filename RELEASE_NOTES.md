@@ -1,5 +1,50 @@
 # Release Notes — DCM Viewer
 
+## 2026-08-21 — "Full Spectrum" (v0.2.0)
+
+**Branch/commits:** `main` · follows "First Light" (v0.1.0)
+**Status:** shipped to prod (Railway)
+
+### Technical summary
+
+- Added JPEG-LS (transfer syntaxes 1.2.840.10008.1.2.4.80/.81) and JPEG 2000
+  (.90/.91) decoding via WASM codecs: `@cornerstonejs/codec-charls` (CharLS)
+  and `@cornerstonejs/codec-openjpeg` (OpenJPEG).
+- New `src/dicom/codecs.js`: lazy per-process codec singletons. Browser loads
+  the decode-only WASM builds on demand (code-split by Vite, fetched only
+  when a matching file is opened); Node loads the full builds so the sample
+  generator/tests can encode. Note: these emscripten builds register into a
+  process-global embind registry and can only be instantiated once per
+  process — hence the shared singleton design.
+- Decode stays synchronous: `main.js` preloads needed codecs during file
+  load; a `CodecNotReadyError` carrying the load promise covers the race and
+  triggers a repaint when the codec lands.
+- JPEG 2000 color: OpenJPEG undoes ICT/RCT, so codec output is treated as
+  interleaved RGB regardless of the YBR photometric tag.
+- Earlier same-day: JPEG Lossless/SV1 support (`jpeg-lossless-decoder-js`),
+  added after real-world MR data surfaced the gap.
+- Tests: 13 total; new round-trip tests encode a CT slice with each codec's
+  WASM encoder, wrap it in encapsulated DICOM, and assert pixel-exact decode.
+- No schema/infra changes; redeployed via `railway up`.
+
+### Product summary
+
+- The viewer now opens effectively every DICOM file found in practice: added
+  support for the JPEG-LS and JPEG 2000 compressed formats, plus JPEG
+  Lossless (common in MR/CT exports from PACS systems).
+- Decoders download in the background only when a file needs them, so the
+  app stays as fast to load as before.
+
+### Member / customer announcement
+
+DCM Viewer now supports all the common DICOM image formats, including
+JPEG 2000, JPEG-LS and JPEG Lossless compressed files as produced by most
+hospital imaging systems. If a scan previously showed an "unsupported
+format" message, just open it again — it should now display. As always,
+your images are processed entirely in your own browser and never uploaded.
+
+---
+
 ## 2026-08-21 — "First Light" (v0.1.0)
 
 **Branch/commits:** `main` · initial release commit

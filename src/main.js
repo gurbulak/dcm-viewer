@@ -1,5 +1,6 @@
 import { DicomImage, sortImagesForStack } from './dicom/parse.js';
 import { decodeFrame } from './dicom/frames.js';
+import { preloadCodecs } from './dicom/codecs.js';
 import { renderGrayToRGBA, renderRGBToRGBA, autoWindow } from './dicom/window.js';
 import { renderMetadata } from './ui/metadata.js';
 import { transferSyntaxName } from './dicom/dict.js';
@@ -97,6 +98,7 @@ class App {
     let ok = 0;
     let failed = 0;
     const newKeys = new Set();
+    const syntaxes = new Set();
     for (let i = 0; i < files.length; i++) {
       const f = files[i];
       try {
@@ -108,6 +110,7 @@ class App {
           if (!this.series.has(key)) this.series.set(key, { key, images: [] });
           this.series.get(key).images.push(img);
           newKeys.add(key);
+          syntaxes.add(img.transferSyntax);
         }
         ok++;
       } catch {
@@ -118,6 +121,7 @@ class App {
         await new Promise((r) => setTimeout(r));
       }
     }
+    await preloadCodecs(syntaxes); // fetch WASM decoders these files need, if any
     this.rebuildSidebar();
     if (newKeys.size && (!this.currentSeriesKey || !this.series.has(this.currentSeriesKey))) {
       this.selectSeries(newKeys.values().next().value);
@@ -307,6 +311,10 @@ class App {
       }
     } catch (e) {
       this.showMessage(e.message);
+      if (e.ready) {
+        // codec still loading — repaint once it lands
+        e.ready.then(() => { this.frameKey = null; this.render(); }).catch(() => this.render());
+      }
     }
     this.updateOverlays(entry, decoded);
   }

@@ -2,6 +2,7 @@ import dicomParser from 'dicom-parser';
 import * as jpegLosslessNS from 'jpeg-lossless-decoder-js';
 import { decodeRLEFrame } from './rle.js';
 import { transferSyntaxName } from './dict.js';
+import { CODEC_FOR_TS, decodeCodecFrame } from './codecs.js';
 
 // tolerate both ESM and CJS interop shapes of the package
 const JpegLosslessDecoder = jpegLosslessNS.Decoder ?? jpegLosslessNS.default?.Decoder;
@@ -171,6 +172,7 @@ export function decodeFrame(img, frameIndex) {
 
   let src; // typed array of stored sample values (interleaved for color)
   let planar = img.planarConfiguration;
+  let colorIsRGB = false; // decoder already produced RGB (skip YBR handling)
   if (NATIVE_TS.has(ts)) {
     if (img.bitsAllocated === 1) throw new Error('1-bit images are not supported');
     src = sampleView(img, nativeFrameBytes(img, frameIndex));
@@ -193,6 +195,19 @@ export function decodeFrame(img, frameIndex) {
       throw new Error(`JPEG Lossless: decoded ${src.length} samples, expected ${expected}`);
     }
     planar = 0; // decoder outputs interleaved
+  } else if (CODEC_FOR_TS[ts]) {
+    const fragment = encapsulatedFrameBytes(img, frameIndex);
+    const { bytes, frameInfo } = decodeCodecFrame(ts, fragment);
+    const expected = img.rows * img.columns * img.samplesPerPixel * (img.bitsAllocated / 8);
+    if (bytes.length < expected) {
+      throw new Error(`${transferSyntaxName(ts)}: decoded ${bytes.length} bytes, expected ${expected}`);
+    }
+    if (frameInfo && (frameInfo.width !== img.columns || frameInfo.height !== img.rows)) {
+      throw new Error(`${transferSyntaxName(ts)}: frame is ${frameInfo.width}×${frameInfo.height}, header says ${img.columns}×${img.rows}`);
+    }
+    src = sampleView(img, bytes);
+    planar = 0; // codec output is interleaved
+    colorIsRGB = true; // OpenJPEG undoes ICT/RCT, CharLS output is component order
   } else if (JPEG_BASELINE_TS.has(ts)) {
     return { type: 'jpeg', bytes: encapsulatedFrameBytes(img, frameIndex) };
   } else {
@@ -208,6 +223,7 @@ export function decodeFrame(img, frameIndex) {
   }
   if (img.samplesPerPixel === 3) {
     if (img.bitsAllocated !== 8) throw new Error('Only 8-bit color images are supported');
+    if (colorIsRGB) return { type: 'rgb', rgb: src.length === img.rows * img.columns * 3 ? src : src.slice(0, img.rows * img.columns * 3) };
     if (img.photometric.startsWith('YBR_') && img.photometric !== 'YBR_FULL') {
       throw new Error(`Unsupported photometric interpretation: ${img.photometric}`);
     }

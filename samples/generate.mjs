@@ -10,6 +10,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { encodeRLEFrame } from '../src/dicom/rle.js';
+import { loadCodec } from '../src/dicom/codecs.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -27,6 +28,8 @@ const UID = {
   rleSeries: `${ROOT}1.4`,
   cineSeries: `${ROOT}1.5`,
   rgbSeries: `${ROOT}1.6`,
+  jlsSeries: `${ROOT}1.7`,
+  j2kSeries: `${ROOT}1.8`,
 };
 const SOP_CT = '1.2.840.10008.5.1.4.1.1.2';
 const SOP_SC = '1.2.840.10008.5.1.4.1.1.7';
@@ -34,6 +37,8 @@ const TS = {
   implicit: '1.2.840.10008.1.2',
   explicit: '1.2.840.10008.1.2.1',
   rle: '1.2.840.10008.1.2.5',
+  jls: '1.2.840.10008.1.2.4.80',
+  j2k: '1.2.840.10008.1.2.4.90',
 };
 
 // ---------- pixel generators (exported so tests can assert exact values) ----------
@@ -168,15 +173,20 @@ export function ctFrameBytes(slice) {
   return bytes;
 }
 
-export function buildCTSlice(slice, mode = 'explicit') {
-  const seriesUID = mode === 'rle' ? UID.rleSeries : mode === 'implicit' ? UID.implicitSeries : UID.ctSeries;
-  const seriesDesc = mode === 'rle' ? 'CT Slice (RLE Lossless)'
-    : mode === 'implicit' ? 'CT Slice (Implicit VR)' : 'CT Axial Demo';
+const CT_MODES = {
+  explicit: { seriesUID: UID.ctSeries, seriesDesc: 'CT Axial Demo', seriesNumber: 1 },
+  implicit: { seriesUID: UID.implicitSeries, seriesDesc: 'CT Slice (Implicit VR)', seriesNumber: 2 },
+  rle: { seriesUID: UID.rleSeries, seriesDesc: 'CT Slice (RLE Lossless)', seriesNumber: 3 },
+  jls: { seriesUID: UID.jlsSeries, seriesDesc: 'CT Slice (JPEG-LS)', seriesNumber: 6 },
+  j2k: { seriesUID: UID.j2kSeries, seriesDesc: 'CT Slice (JPEG 2000)', seriesNumber: 7 },
+};
+
+function ctSliceElements(slice, mode) {
+  const { seriesUID, seriesDesc, seriesNumber } = CT_MODES[mode];
   const sopInstanceUID = `${seriesUID}.${slice + 1}`;
-  const frame = ctFrameBytes(slice);
   const elements = [
     ...commonElements({
-      modality: 'CT', seriesUID, seriesNumber: mode === 'rle' ? 3 : mode === 'implicit' ? 2 : 1,
+      modality: 'CT', seriesUID, seriesNumber,
       seriesDesc, sopInstanceUID, instanceNumber: slice + 1,
     }),
     [0x0018, 0x0050, 'DS', S('2.5')],
@@ -196,8 +206,20 @@ export function buildCTSlice(slice, mode = 'explicit') {
     [0x0028, 0x1052, 'DS', S('-1024')],
     [0x0028, 0x1053, 'DS', S('1')],
   ];
+  return { elements, sopInstanceUID };
+}
+
+function padEvenBytes(bytes) {
+  if (bytes.length % 2 === 0) return bytes;
+  const out = new Uint8Array(bytes.length + 1);
+  out.set(bytes);
+  return out;
+}
+
+export function buildCTSlice(slice, mode = 'explicit') {
+  const { elements, sopInstanceUID } = ctSliceElements(slice, mode);
+  const frame = ctFrameBytes(slice);
   let pixelData;
-  const transferSyntax = TS[mode === 'rle' ? 'rle' : mode];
   if (mode === 'rle') {
     const fragment = encodeRLEFrame(frame, {
       rows: CT_SIZE, columns: CT_SIZE, samplesPerPixel: 1, bitsAllocated: 16,
@@ -206,7 +228,35 @@ export function buildCTSlice(slice, mode = 'explicit') {
   } else {
     pixelData = element(0x7fe0, 0x0010, 'OW', frame, mode === 'implicit');
   }
-  return buildFile({ transferSyntax, sopClassUID: SOP_CT, sopInstanceUID, elements, pixelData });
+  return buildFile({ transferSyntax: TS[mode], sopClassUID: SOP_CT, sopInstanceUID, elements, pixelData });
+}
+
+// Encode one CT slice with a WASM codec: mode 'jls' (JPEG-LS) or 'j2k' (JPEG 2000).
+// Uses the shared codec singletons from codecs.js — these emscripten modules
+// can only be instantiated once per process (see the note there).
+export async function buildCTSliceCodec(slice, mode) {
+  const frame = ctFrameBytes(slice);
+  const frameInfo = { width: CT_SIZE, height: CT_SIZE, bitsPerSample: 12, componentCount: 1 };
+  let encoded;
+  if (mode === 'jls') {
+    const charls = await loadCodec('charls');
+    const enc = new charls.JpegLSEncoder();
+    enc.getDecodedBuffer(frameInfo).set(frame);
+    enc.setNearLossless(0);
+    enc.encode();
+    encoded = new Uint8Array(enc.getEncodedBuffer());
+    enc.delete?.();
+  } else {
+    const openjpeg = await loadCodec('openjpeg');
+    const enc = new openjpeg.J2KEncoder();
+    enc.getDecodedBuffer({ ...frameInfo, isSigned: true }).set(frame);
+    enc.encode();
+    encoded = new Uint8Array(enc.getEncodedBuffer());
+    enc.delete?.();
+  }
+  const { elements, sopInstanceUID } = ctSliceElements(slice, mode);
+  const pixelData = encapsulatedPixelData([padEvenBytes(encoded)], false);
+  return buildFile({ transferSyntax: TS[mode], sopClassUID: SOP_CT, sopInstanceUID, elements, pixelData });
 }
 
 export function buildCineFile() {
@@ -287,5 +337,7 @@ if (isMain) {
   writeFileSync(join(HERE, 'rle-ct.dcm'), buildCTSlice(0, 'rle'));
   writeFileSync(join(HERE, 'cine-demo.dcm'), buildCineFile());
   writeFileSync(join(HERE, 'rgb-demo.dcm'), buildRGBFile());
-  console.log(`Wrote ${CT_SLICES} CT slices to samples/ct-demo/ plus ct-implicit.dcm, rle-ct.dcm, cine-demo.dcm, rgb-demo.dcm`);
+  writeFileSync(join(HERE, 'jls-ct.dcm'), await buildCTSliceCodec(0, 'jls'));
+  writeFileSync(join(HERE, 'j2k-ct.dcm'), await buildCTSliceCodec(0, 'j2k'));
+  console.log(`Wrote ${CT_SLICES} CT slices to samples/ct-demo/ plus ct-implicit.dcm, rle-ct.dcm, cine-demo.dcm, rgb-demo.dcm, jls-ct.dcm, j2k-ct.dcm`);
 }
