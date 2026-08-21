@@ -1,0 +1,22 @@
+{
+  "name": "dcm-viewer",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "start": "serve -s dist -l tcp://0.0.0.0:${PORT:-4173}",
+    "samples": "node samples/generate.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "dicom-parser": "^1.8.21",
+    "jpeg-lossless-decoder-js": "^2.1.2",
+    "serve": "^14.2.6"
+  },
+  "devDependencies": {
+    "vite": "^6.3.5"
+  }
+}

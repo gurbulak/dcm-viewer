@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+
+# generated demo DICOMs (recreate with `npm run samples`)
+samples/ct-demo/
+samples/*.dcm

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DCM Viewer</title>
+  <link rel="stylesheet" href="/src/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="toolbar">
+      <div class="tb-group">
+        <button id="btn-open-files" title="Open DICOM files (O)">Open Files</button>
+        <button id="btn-open-folder" title="Open a folder of DICOM files">Open Folder</button>
+      </div>
+      <div class="tb-sep"></div>
+      <div class="tb-group" id="tool-group">
+        <button data-tool="wwwc" class="tool active" title="Window / Level — drag on image (W)">W/L</button>
+        <button data-tool="pan" class="tool" title="Pan — drag on image (P)">Pan</button>
+        <button data-tool="zoom" class="tool" title="Zoom — drag on image (Z)">Zoom</button>
+      </div>
+      <div class="tb-sep"></div>
+      <div class="tb-group">
+        <select id="preset-select" title="Window presets">
+          <option value="">Preset…</option>
+          <option value="auto">Auto (min/max)</option>
+          <option value="40,400">CT Soft Tissue</option>
+          <option value="-600,1500">CT Lung</option>
+          <option value="400,1800">CT Bone</option>
+          <option value="40,80">CT Brain</option>
+        </select>
+        <button id="btn-invert" title="Invert grayscale (I)">Invert</button>
+      </div>
+      <div class="tb-sep"></div>
+      <div class="tb-group">
+        <button id="btn-rotate" title="Rotate 90° clockwise (R)">Rotate</button>
+        <button id="btn-flip-h" title="Flip horizontally (H)">Flip H</button>
+        <button id="btn-flip-v" title="Flip vertically (V)">Flip V</button>
+        <button id="btn-fit" title="Fit to window (F)">Fit</button>
+        <button id="btn-reset" title="Reset view and window (0)">Reset</button>
+      </div>
+      <div class="tb-sep"></div>
+      <div class="tb-group" id="cine-group" hidden>
+        <button id="btn-play" title="Play / pause cine (Space)">▶</button>
+        <input id="cine-fps" type="number" min="1" max="60" value="10" title="Frames per second" />
+        <span class="tb-label">fps</span>
+      </div>
+      <div class="tb-spacer"></div>
+      <div class="tb-group">
+        <button id="btn-snapshot" title="Save current view as PNG">Snapshot</button>
+        <button id="btn-meta" title="Show / hide DICOM tags (T)">Tags</button>
+      </div>
+    </header>
+
+    <div id="body">
+      <aside id="sidebar">
+        <div id="sidebar-title">Series</div>
+        <div id="series-list"></div>
+      </aside>
+
+      <main id="viewport-wrap">
+        <canvas id="viewport"></canvas>
+        <div class="overlay tl" id="ov-tl"></div>
+        <div class="overlay tr" id="ov-tr"></div>
+        <div class="overlay bl" id="ov-bl"></div>
+        <div class="overlay br" id="ov-br"></div>
+        <div id="viewport-msg" hidden></div>
+        <div id="empty-state">
+          <div class="empty-box">
+            <h1>DCM Viewer</h1>
+            <p>Drop DICOM files or folders anywhere in this window,<br/>or use the buttons below.</p>
+            <p>
+              <button id="btn-empty-open">Open Files</button>
+              <button id="btn-empty-folder">Open Folder</button>
+            </p>
+            <p class="hint">No DICOM files at hand? Run <code>npm run samples</code> in the project folder<br/>to generate a synthetic CT series, a cine clip, and color/RLE test images in <code>samples/</code>.</p>
+          </div>
+        </div>
+        <div id="drop-hint" hidden><div>Drop DICOM files or folders</div></div>
+      </main>
+
+      <aside id="meta-panel" hidden>
+        <div id="meta-head">
+          <input id="meta-filter" type="search" placeholder="Filter tags…" />
+          <button id="btn-meta-close" title="Close">✕</button>
+        </div>
+        <div id="meta-table"></div>
+      </aside>
+    </div>
+
+    <footer id="statusbar">
+      <span id="status-text">Ready — open some DICOM files to begin.</span>
+      <span id="status-right"></span>
+    </footer>
+  </div>
+
+  <input type="file" id="file-input" multiple hidden />
+  <input type="file" id="folder-input" webkitdirectory multiple hidden />
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
